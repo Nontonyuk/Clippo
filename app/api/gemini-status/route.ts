@@ -1,3 +1,4 @@
+
 import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
@@ -14,8 +15,10 @@ export async function GET() {
   }
 
   try {
+    const model = 'gemini-2.5-flash';
+
     const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
         headers: {
@@ -37,32 +40,19 @@ export async function GET() {
       }
     );
 
+    const data = await response.json();
+
     if (!response.ok) {
-      const code = response.status;
-
-      if (code === 401 || code === 403) {
-        return NextResponse.json({
-          status: 'invalid',
-          message: 'API Key ditolak atau tidak memiliki izin.'
-        });
-      }
-
-      if (code === 429) {
-        return NextResponse.json({
-          status: 'quota',
-          message: 'Kuota atau batas permintaan Gemini tercapai.'
-        });
-      }
+      console.error('Gemini API error:', data);
 
       return NextResponse.json({
         status: 'error',
-        message: code === 404
-          ? 'Model Gemini tidak ditemukan atau tidak tersedia.'
-          : `Gemini mengalami gangguan (HTTP ${code}).`
+        httpCode: response.status,
+        message: data.error?.message ||
+          'Gemini API gagal memberikan respons.'
       });
     }
 
-    const data = await response.json();
     const answer = data.candidates?.[0]?.content?.parts
       ?.map((part: { text?: string }) => part.text || '')
       .join('');
@@ -70,23 +60,25 @@ export async function GET() {
     if (!answer?.trim()) {
       return NextResponse.json({
         status: 'error',
-        message: 'Gemini merespons tanpa hasil yang valid.'
+        message: 'Gemini terhubung tetapi tidak memberikan jawaban.'
       });
     }
 
     return NextResponse.json({
       status: 'active',
-      message: 'Gemini 2.5 Flash berhasil terhubung dan merespons.',
-      model: 'gemini-2.5-flash',
+      message: 'Gemini AI berhasil terhubung dan merespons!',
+      model,
       checkedAt: new Date().toISOString()
     });
 
   } catch (error) {
-    console.error('Gemini connection check failed:', error);
+    console.error('Gemini connection error:', error);
 
     return NextResponse.json({
       status: 'error',
-      message: 'Server tidak dapat menghubungi Gemini. Coba lagi.'
+      message: error instanceof Error
+        ? error.message
+        : 'Gagal menghubungi server Gemini.'
     });
   }
 }
