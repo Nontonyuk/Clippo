@@ -1,76 +1,93 @@
+
 import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    return NextResponse.json(
-      { status: 'missing', message: 'API Key belum dipasang di Vercel.' },
-      { status: 503 }
-    );
+    return NextResponse.json({
+      status: 'missing',
+      message: 'GEMINI_API_KEY belum dipasang di Vercel.'
+    });
   }
 
   try {
     const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
-        method: 'GET',
+        method: 'POST',
         headers: {
+          'Content-Type': 'application/json',
           'x-goog-api-key': apiKey
         },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: 'Reply with exactly: CLIPPO_GEMINI_OK'
+            }]
+          }],
+          generationConfig: {
+            maxOutputTokens: 32
+          }
+        }),
         cache: 'no-store',
-        signal: AbortSignal.timeout(12000)
+        signal: AbortSignal.timeout(15000)
       }
     );
 
-    const data = await response.json();
-
     if (!response.ok) {
       const code = response.status;
-      const status =
-        code === 401 || code === 403 ? 'invalid' :
-        code === 429 ? 'quota' : 'error';
 
-      return NextResponse.json(
-        {
-          status,
-          message:
-            status === 'invalid'
-              ? 'API Key ditolak. Periksa konfigurasi Gemini.'
-              : status === 'quota'
-              ? 'Kuota atau batas permintaan Gemini tercapai.'
-              : 'Gemini belum dapat dihubungi.'
-        },
-        { status: 200 }
-      );
-    }
+      if (code === 401 || code === 403) {
+        return NextResponse.json({
+          status: 'invalid',
+          message: 'API Key ditolak atau tidak memiliki izin.'
+        });
+      }
 
-    const models = (data.models || []).filter(
-      (model: { supportedGenerationMethods?: string[] }) =>
-        model.supportedGenerationMethods?.includes('generateContent')
-    );
+      if (code === 429) {
+        return NextResponse.json({
+          status: 'quota',
+          message: 'Kuota atau batas permintaan Gemini tercapai.'
+        });
+      }
 
-    if (!models.length) {
       return NextResponse.json({
         status: 'error',
-        message: 'Tidak ditemukan model Gemini yang mendukung generateContent.'
+        message: code === 404
+          ? 'Model Gemini tidak ditemukan atau tidak tersedia.'
+          : `Gemini mengalami gangguan (HTTP ${code}).`
+      });
+    }
+
+    const data = await response.json();
+    const answer = data.candidates?.[0]?.content?.parts
+      ?.map((part: { text?: string }) => part.text || '')
+      .join('');
+
+    if (!answer?.trim()) {
+      return NextResponse.json({
+        status: 'error',
+        message: 'Gemini merespons tanpa hasil yang valid.'
       });
     }
 
     return NextResponse.json({
       status: 'active',
-      message: 'Gemini API berhasil terhubung.',
+      message: 'Gemini 2.5 Flash berhasil terhubung dan merespons.',
+      model: 'gemini-2.5-flash',
       checkedAt: new Date().toISOString()
     });
-  } catch {
-    return NextResponse.json(
-      {
-        status: 'error',
-        message: 'Tidak dapat menghubungi layanan Gemini. Coba lagi.'
-      },
-      { status: 200 }
-    );
+
+  } catch (error) {
+    console.error('Gemini connection check failed:', error);
+
+    return NextResponse.json({
+      status: 'error',
+      message: 'Server tidak dapat menghubungi Gemini. Coba lagi.'
+    });
   }
 }
