@@ -10,6 +10,7 @@ export async function GET() {
     return NextResponse.json({
       status: 'missing',
       message: 'GEMINI_API_KEY belum dipasang di Vercel.'
+      https://clippo-three.vercel.app/api/gemini-status
     });
   }
 
