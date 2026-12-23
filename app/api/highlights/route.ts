@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     ).toString('base64');
 
     const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       {
         method: 'POST',
         headers: {
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
           contents: [{
             parts: [
               {
-                text: 'Find up to five engaging video highlights. Return JSON only: {"highlights":[{"start":0,"end":15,"title":"Highlight"}]}. Timestamps must be seconds and based on actual video content.'
+                text: 'Find up to five engaging video highlights. Return JSON only: {"highlights":[{"start":0,"end":15,"title":"Highlight"}]}. Timestamps must be seconds and based on actual video content. Each highlight must be no longer than 60 seconds.'
               },
               {
                 inline_data: {
@@ -64,14 +64,22 @@ export async function POST(request: NextRequest) {
     );
 
     if (!response.ok) {
+      const errorText = await response.text();
+      console.error('Gemini API error:', errorText);
+
       return NextResponse.json(
-        { error: 'Gemini gagal menganalisis video.' },
+        {
+          error: 'Gemini gagal menganalisis video.',
+          details: errorText
+        },
         { status: 502 }
       );
     }
 
     const result = await response.json();
-    const raw = result.candidates?.[0]?.content?.parts?.[0]?.text;
+    const raw = result.candidates?.[0]?.content?.parts
+      ?.map((part: { text?: string }) => part.text || '')
+      .join('');
 
     if (!raw) {
       throw new Error('Respons AI kosong.');
@@ -79,8 +87,11 @@ export async function POST(request: NextRequest) {
 
     const parsed = JSON.parse(raw);
 
-    const highlights = (parsed.highlights || []).filter(
-      (h: { start: number; end: number }) =>
+    const highlights = (Array.isArray(parsed.highlights)
+      ? parsed.highlights
+      : []
+    ).filter(
+      (h: { start: number; end: number; title?: string }) =>
         typeof h.start === 'number' &&
         typeof h.end === 'number' &&
         h.start >= 0 &&
@@ -94,9 +105,11 @@ export async function POST(request: NextRequest) {
     console.error('Clippo AI error:', error);
 
     return NextResponse.json(
-      { error: 'Terjadi kesalahan saat memproses video.' },
+      {
+        error: 'Terjadi kesalahan saat memproses video.',
+        details: error instanceof Error ? error.message : String(error)
+      },
       { status: 500 }
     );
   }
 }
-
