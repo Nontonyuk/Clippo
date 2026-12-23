@@ -15,6 +15,34 @@ export default function Home() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [geminiStatus, setGeminiStatus] = useState<
+  'checking' | 'active' | 'invalid' | 'missing' | 'quota' | 'error'
+>('checking');
+
+const [geminiMessage, setGeminiMessage] = useState('');
+
+async function checkGemini() {
+  setGeminiStatus('checking');
+  setGeminiMessage('Memeriksa koneksi Gemini...');
+
+  try {
+    const res = await fetch('/api/gemini-status', {
+      cache: 'no-store'
+    });
+
+    const data = await res.json();
+
+    setGeminiStatus(data.status);
+    setGeminiMessage(data.message);
+  } catch {
+    setGeminiStatus('error');
+    setGeminiMessage('Tidak dapat menghubungi server Clippo.');
+  }
+}
+
+useEffect(() => {
+  checkGemini();
+}, []);
 
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   function choose(f?: File) {
@@ -59,6 +87,65 @@ export default function Home() {
         <button style={button} disabled={!url} onClick={()=>addClip()}>＋ Add clip</button>
       </div>
       <div style={{display:'grid',gap:18,alignContent:'start'}}>
+        <div style={{
+  background:'#171923',
+  border:'1px solid #303342',
+  borderRadius:18,
+  padding:18
+}}>
+  <div style={{
+    display:'flex',
+    justifyContent:'space-between',
+    alignItems:'center',
+    gap:10
+  }}>
+    <h3>✦ Gemini AI Connection</h3>
+
+    <span style={{
+      background:
+        geminiStatus === 'active' ? '#14532d' :
+        geminiStatus === 'checking' ? '#713f12' :
+        '#7f1d1d',
+      color:
+        geminiStatus === 'active' ? '#86efac' :
+        geminiStatus === 'checking' ? '#fde68a' :
+        '#fecaca',
+      padding:'6px 11px',
+      borderRadius:20,
+      fontSize:12,
+      fontWeight:800
+    }}>
+      {geminiStatus === 'active' ? '● AKTIF' :
+       geminiStatus === 'checking' ? '◌ MEMERIKSA' :
+       geminiStatus === 'invalid' ? '✕ INVALID KEY' :
+       geminiStatus === 'missing' ? '! BELUM DIATUR' :
+       geminiStatus === 'quota' ? '! KUOTA' :
+       '✕ ERROR'}
+    </span>
+  </div>
+
+  <p style={{
+    color: geminiStatus === 'active' ? '#86efac' : '#a1a1aa',
+    fontSize:13,
+    marginTop:10
+  }}>
+    {geminiMessage || 'Memeriksa layanan Gemini...'}
+  </p>
+
+  <button
+    style={{
+      ...button,
+      background:'#303342',
+      color:'white'
+    }}
+    disabled={geminiStatus === 'checking'}
+    onClick={checkGemini}
+  >
+    {geminiStatus === 'checking'
+      ? 'Checking...'
+      : '↻ Test Connection'}
+  </button>
+</div>
         <div style={{background:'#171923',border:'1px solid #303342',borderRadius:18,padding:18}}>
           <h3>✦ AI highlight finder</h3><p style={{color:'#a1a1aa',lineHeight:1.6}}>Ask Gemini to find engaging moments, hooks, and useful explanations in your video.</p>
           <button style={button} disabled={!url||busy} onClick={findAI}>{busy?'Analyzing…':'✦ Find my best moments'}</button>
